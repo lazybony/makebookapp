@@ -5,43 +5,59 @@ from ebooklib import epub
 import time
 import random
 
+headers = {
+    "User-Agent": "Mozilla/5.0"
+}
+
 def book_describe(book_url):
-    book_web = requests.get(book_url)
-    soup = BeautifulSoup(book_web.content, "html.parser", from_encoding = 'UTF-8')
-    #找章節目錄
-    content = soup.find("div", {"class": "book-list clearfix"}).find("ul").find_all("li") #find_all會回傳一個array
+    book_web = requests.get(book_url, headers=headers, timeout=20)
+    soup = BeautifulSoup(book_web.content, "html.parser", from_encoding='UTF-8')
+
+    book_list = soup.find("div", {"class": "book-list clearfix"})
+    if book_list is None:
+        st.error("找不到章節目錄，可能是網站擋 Streamlit")
+        st.stop()
+
+    content = book_list.find("ul").find_all("li")
     content_list = []
+
     for i in range(len(content)):
-        j = "https://www.banxia.la" + content[i].find("a")["href"]      #直接["href"] = .get("href")
+        j = "https://www.banxia.la" + content[i].find("a")["href"]
         content_list.append(j)
-    #找書名、作者
-    detail = soup.find("div",{"class" : "book-describe"})
+
+    detail = soup.find("div", {"class": "book-describe"})
     name = detail.h1.text
     author = detail.p.a.text
-    return content_list, name, author  #輸出會是一個()，很像list但可以直接標示成(,,)或,,
-    
-    
+
+    return content_list, name, author
+
 
 def chapter(url, page): 
     sec = 20
     a = 0
+
     while a == 0:
         try:
-            web = requests.get(url)
+            web = requests.get(url, headers=headers, timeout=20)
             a = 1 
         except:
             time.sleep(sec)
             sec = sec + 10
           
-    soup = BeautifulSoup(web.content, "html.parser", from_encoding = 'UTF-8')  
+    soup = BeautifulSoup(web.content, "html.parser", from_encoding='UTF-8')  
 
-    content = soup.find("div", {"id" : "nr1"})
+    content = soup.find("div", {"id": "nr1"})
+
+    if content is None:
+        st.error(f"找不到章節內容：{url}")
+        st.stop()
+
     for match in content.find_all('span'):
-        match.decompose()        #刪掉span行
-    # print(content)
-    chap_name = soup.find("h1", {"id" : "nr_title"}).text  #chap_name是一個tag(輸出會不只是我要的章節名)，加.text才是（用tag to text 查）
+        match.decompose()
+
+    chap_name = soup.find("h1", {"id": "nr_title"}).text
     
-    chap = epub.EpubHtml(title = chap_name, file_name = str(page) + '.xhtml') 
+    chap = epub.EpubHtml(title=chap_name, file_name=str(page) + '.xhtml') 
     chap.set_content("<h1>" + chap_name + "</h1><p>" + str(content) + "</p>")
     print(str(chap_name))
 
@@ -54,7 +70,6 @@ book_url = st.text_input("輸入網址")
 
 if st.button("開始"):
     chap_urls, book_name, book_author = book_describe(book_url)
-    # print(chap_urls, book_name, book_author)
 
     book = epub.EpubBook()
     book.set_identifier('sample123456')
@@ -69,6 +84,7 @@ if st.button("開始"):
     status_text = st.empty()
 
     total_chapters = len(chap_urls)
+
     for i in range(total_chapters):
         chap_url = chap_urls[i]
         new_chap, chap_name = chapter(chap_url, page)
@@ -86,8 +102,9 @@ if st.button("開始"):
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     book.spine = chap_list
+
     file_name = book_name + ".epub"
-    epub.write_epub( file_name , book)
+    epub.write_epub(file_name, book)
 
     with open(file_name, "rb") as f:
         st.download_button(
